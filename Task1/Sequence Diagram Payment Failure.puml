@@ -1,0 +1,24 @@
+@startuml
+title Сценарий ошибки оплаты заказа
+
+participant Customer
+participant MobileApp
+participant ApiGateway
+participant OrderService
+participant StorageService
+participant PaymentService
+participant NotificationService
+
+Customer -> MobileApp : Оформить заказ
+MobileApp -> ApiGateway : POST /orders
+ApiGateway -> OrderService : CreateOrder
+OrderService -> StorageService : ReserveStock
+StorageService --> OrderService : StockReserved
+OrderService -> PaymentService : ChargePayment
+PaymentService --> OrderService : PaymentFailed
+OrderService -> StorageService : ReleaseStock (compensation)
+StorageService --> OrderService : StockReleased
+OrderService -> NotificationService : NotifyCustomerAndSeller
+NotificationService --> MobileApp : NotificationSent
+OrderService --> MobileApp : OrderCancelled
+@enduml

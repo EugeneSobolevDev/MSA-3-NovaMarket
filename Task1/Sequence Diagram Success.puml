@@ -1,0 +1,25 @@
+@startuml
+title Сценарий успешного оформления заказа
+
+participant Customer
+participant MobileApp
+participant ApiGateway
+participant OrderService
+participant StorageService
+participant PaymentService
+participant DeliveryService
+participant NotificationService
+
+Customer -> MobileApp : Оформить заказ
+MobileApp -> ApiGateway : POST /orders
+ApiGateway -> OrderService : CreateOrder
+OrderService -> StorageService : ReserveStock
+StorageService --> OrderService : StockReserved
+OrderService -> PaymentService : ChargePayment
+PaymentService --> OrderService : PaymentSucceeded
+OrderService -> DeliveryService : CreateDelivery
+DeliveryService --> OrderService : DeliveryCreated
+OrderService -> NotificationService : NotifyCustomerAndSeller
+NotificationService --> MobileApp : NotificationSent
+OrderService --> MobileApp : OrderConfirmed
+@enduml

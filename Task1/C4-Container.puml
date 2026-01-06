@@ -1,0 +1,108 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+Person(customer, "Покупатель", "Оформляет и отслеживает заказы")
+Person(seller, "Продавец", "Обрабатывает заказы и отгрузки")
+
+System_Boundary(novamarket, "NovaMarket Platform") {
+
+    ' Frontend
+    Container(mobileApp, "Mobile App", "iOS / Android, Каталог, корзина, оформление заказов, статусы")
+    Container(sellerWebApp, "Seller Web App", "Web (React), Кабинет продавца для заказов")
+
+    ' Infrastructure
+    Container(apiGateway, "API Gateway", "NGINX, Auth validation, rate-limit, routing, HTTPS")
+    Container(authService, "Auth Service", "Java / Spring, Аутентификация и авторизация, выдача JWT")
+    ContainerDb(userDb, "User DB", "PostgreSQL, Учетные записи, роли, refresh tokens")
+
+    Container(notificationGateway, "Push Gateway", "Firebase / APNs, Push уведомления покупателям")
+    Container(emailGateway, "Email Gateway", "SMTP, Email уведомления покупателям и продавцам")
+
+    ' Core Backend
+    Container(catalogService, "Catalog Service", "Java / Spring, Каталог товаров и витрина с актуальной доступностью")
+    ContainerDb(catalogDb, "Product DB", "PostgreSQL, Товары, цены, описания и актуальная доступность (Read-Model)")
+
+    Container(cartService, "Cart Service", "Java / Spring, Корзина пользователя")
+    ContainerDb(cartDb, "Cart DB", "Redis, Временные данные корзины")
+
+    Container(orderService, "Order Service", "Java / Spring, Заказы, статусы, Saga")
+    ContainerDb(orderDb, "Order DB", "PostgreSQL, Заказы и статусы")
+
+    Container(storageService, "Storage Service", "Java / Spring, Остатки и резервирование товаров")
+    ContainerDb(storageDb, "Storage DB", "PostgreSQL, Остатки товаров (Write-Model)")
+
+    Container(paymentService, "Payment Service", "Java / Spring, Оплата")
+    ContainerDb(paymentDb, "Payment DB", "PostgreSQL, Платёжные транзакции")
+
+    Container(deliveryService, "Delivery Service", "Java / Spring, Доставка")
+    ContainerDb(deliveryDb, "Delivery DB", "PostgreSQL, Заявки на доставку")
+
+    Container(notificationService, "Notification Service", "Java / Spring, Управление уведомлениями (Push + Email)")
+
+    Container(sellerService, "Seller Service", "Java / Spring, Работа продавца с заказами")
+    ContainerDb(sellerReadDb, "Seller Read DB", "PostgreSQL, Заказы для продавцов")
+
+    ' Event Topics
+    Container(orderEvents, "Topic: Order Events", "Kafka Topic: OrderCreated, OrderConfirmed, OrderCancelled")
+    Container(stockEvents, "Topic: Stock Events", "Kafka Topic: StockReserved, StockReleased, StockUpdated")
+    Container(paymentEvents, "Topic: Payment Events", "Kafka Topic: PaymentSucceeded, PaymentFailed")
+    Container(deliveryEvents, "Topic: Delivery Events", "Kafka Topic: DeliveryCreated, DeliveryStatusUpdated")
+}
+
+' External Systems
+System_Ext(paymentGateway, "Payment Gateway", "Внешний платёжный провайдер")
+System_Ext(logisticsProvider, "Logistics Provider", "Служба доставки")
+
+Rel(paymentService, paymentGateway, "HTTPS / REST, выполняет платежи")
+Rel(deliveryService, logisticsProvider, "HTTPS / REST, передает заявку на доставку")
+
+' User rel
+Rel(customer, mobileApp, "Использует")
+Rel(seller, sellerWebApp, "Использует")
+
+Rel(mobileApp, apiGateway, "HTTPS / REST, JWT")
+Rel(sellerWebApp, apiGateway, "HTTPS / REST, JWT")
+Rel(apiGateway, authService, "Сверяет учетные данные / генерирует JWT")
+Rel(authService, userDb, "Читает/записывает учетные данные/роли")
+
+Rel(apiGateway, catalogService, "Request with JWT")
+Rel(apiGateway, cartService, "Request with JWT")
+Rel(apiGateway, orderService, "Request with JWT")
+Rel(apiGateway, sellerService, "Request with JWT")
+
+' Push / Email Notifications
+Rel(notificationService, notificationGateway, "Push уведомления покупателям")
+Rel(notificationService, emailGateway, "Email уведомления покупателям и продавцам")
+
+' Database
+Rel(catalogService, catalogDb, "Reads/Writes")
+Rel(cartService, cartDb, "Reads/Writes")
+Rel(orderService, orderDb, "Reads/Writes")
+Rel(storageService, storageDb, "Reads/Writes")
+Rel(paymentService, paymentDb, "Reads/Writes")
+Rel(deliveryService, deliveryDb, "Reads/Writes")
+Rel(sellerService, sellerReadDb, "Reads")
+
+' Events
+' Order events
+Rel(orderService, orderEvents, "Publishes")
+Rel(orderEvents, storageService, "Consumed by")
+Rel(orderEvents, paymentService, "Consumed by")
+Rel(orderEvents, sellerService, "Consumed by (updates Seller Read DB)")
+Rel(orderEvents, notificationService, "Consumed by (формирует Push и Email уведомления)")
+
+' Storage events CQRS: обновление read-model
+Rel(storageService, stockEvents, "Publishes")
+Rel(stockEvents, orderService, "Consumed by")
+Rel(stockEvents, catalogService, "Updates Product Read-Model с актуальной наличием товара")
+
+' Payment events
+Rel(paymentService, paymentEvents, "Publishes")
+Rel(paymentEvents, orderService, "Consumed by")
+
+' Delivery events
+Rel(deliveryService, deliveryEvents, "Publishes")
+Rel(deliveryEvents, notificationService, "Consumed by (формирует Push и Email уведомления)")
+Rel(deliveryEvents, sellerService, "Consumed by (обновление Seller Read DB)")
+
+@enduml
